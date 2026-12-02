@@ -1,18 +1,24 @@
 
 import streamlit as st
-from openai import OpenAI
+from transformers import pipeline
 
 st.set_page_config(
     page_title="My AI Chatbot",
-    page_icon="🤖",
-    layout="centered"
+    page_icon="🤖"
 )
 
 st.title("🤖 My AI Chatbot")
-st.caption("Твоят личен AI асистент")
+st.caption("AI асистент без API")
 
-api_key = st.secrets["OPENAI_API_KEY"]
-client = OpenAI(api_key=api_key)
+@st.cache_resource
+def load_model():
+    return pipeline(
+        "text-generation",
+        model="Qwen/Qwen2.5-0.5B-Instruct"
+    )
+
+with st.spinner("Зареждане на AI модела..."):
+    chatbot = load_model()
 
 if "messages" not in st.session_state:
     st.session_state.messages = []
@@ -20,9 +26,6 @@ if "messages" not in st.session_state:
 if st.sidebar.button("🗑️ Изчисти чата"):
     st.session_state.messages = []
     st.rerun()
-
-st.sidebar.title("Настройки")
-st.sidebar.write("AI Chatbot")
 
 for message in st.session_state.messages:
     with st.chat_message(message["role"]):
@@ -39,16 +42,25 @@ if prompt:
     with st.chat_message("user"):
         st.markdown(prompt)
 
+    history = [
+        {"role": "system", "content": "Ти си полезен AI асистент. Отговаряй на български."}
+    ]
+
+    history += st.session_state.messages[-10:]
+
     with st.chat_message("assistant"):
         with st.spinner("Мисля..."):
             try:
-                response = client.responses.create(
-                    model="gpt-6",
-                    instructions="Ти си полезен AI асистент. Отговаряй на български, когато потребителят пише на български.",
-                    input=st.session_state.messages
+                result = chatbot(
+                    history,
+                    max_new_tokens=150,
+                    do_sample=True,
+                    temperature=0.7,
+                    return_full_text=False
                 )
 
-                answer = response.output_text
+                answer = result[0]["generated_text"]
+
                 st.markdown(answer)
 
                 st.session_state.messages.append({
@@ -58,3 +70,4 @@ if prompt:
 
             except Exception as e:
                 st.error(f"Грешка: {e}")
+
